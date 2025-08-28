@@ -1,0 +1,187 @@
+// ===============================
+// services/global.service.ts
+// ===============================
+import { Injectable } from "@angular/core";
+
+@Injectable({
+  providedIn: "root"
+})
+export class GlobalService {
+  private name = "César";
+
+  getUserName(): string {
+    return this.name;
+  }
+
+  setUserName(newName: string) {
+    this.name = newName;
+  }
+}
+
+// ===============================
+// features/profile/profile.component.ts
+// ===============================
+import { Component, OnInit } from "@angular/core";
+import { GlobalService } from "../../services/global.service";
+import { isAndroid } from "@nativescript/core";
+
+@Component({
+  selector: "ns-profile",
+  template: `
+    <StackLayout>
+      <Label text="Perfil del Usuario"></Label>
+      <Label [text]="'Usuario actual: ' + userName"></Label>
+
+      <Label text="Lista de usuarios"></Label>
+      <ListView [items]="users">
+        <ng-template let-item="item">
+          <Label [text]="item"></Label>
+        </ng-template>
+      </ListView>
+
+      <Label [text]="platformMsg"></Label>
+    </StackLayout>
+  `,
+  styleUrls: ["./profile.component.css"]
+})
+export class ProfileComponent implements OnInit {
+  users: string[] = ["Ana", "Pedro", "María"];
+  platformMsg = "";
+
+  constructor(private global: GlobalService) {}
+
+  ngOnInit(): void {
+    if (isAndroid) {
+      this.platformMsg = "Bienvenido desde Android ✅";
+    } else {
+      this.platformMsg = "Bienvenido desde iOS 🍎";
+    }
+  }
+
+  get userName() {
+    return this.global.getUserName();
+  }
+}
+
+// ===============================
+// features/settings/settings.component.ts
+// ===============================
+import { Component } from "@angular/core";
+
+@Component({
+  selector: "ns-settings",
+  template: `
+    <StackLayout>
+      <Label text="Configuración de la App"></Label>
+    </StackLayout>
+  `,
+  styleUrls: ["./settings.component.css"]
+})
+export class SettingsComponent {}
+
+// ===============================
+// features/profile/profile-routing.module.ts
+// ===============================
+import { NgModule } from "@angular/core";
+import { Routes } from "@angular/router";
+import { NativeScriptRouterModule } from "@nativescript/angular";
+import { ProfileComponent } from "./profile.component";
+
+const routes: Routes = [
+  { path: "", component: ProfileComponent }
+];
+
+@NgModule({
+  imports: [NativeScriptRouterModule.forChild(routes)],
+  exports: [NativeScriptRouterModule]
+})
+export class ProfileRoutingModule {}
+
+// ===============================
+// features/profile/profile.module.ts
+// ===============================
+import { NgModule, NO_ERRORS_SCHEMA } from "@angular/core";
+import { NativeScriptCommonModule } from "@nativescript/angular";
+import { ProfileRoutingModule } from "./profile-routing.module";
+import { ProfileComponent } from "./profile.component";
+
+@NgModule({
+  imports: [NativeScriptCommonModule, ProfileRoutingModule],
+  declarations: [ProfileComponent],
+  schemas: [NO_ERRORS_SCHEMA]
+})
+export class ProfileModule {}
+
+// ===============================
+// app/app-routing.module.ts
+// (fragmento con integración al drawer)
+// ===============================
+import { NgModule } from "@angular/core";
+import { Routes } from "@angular/router";
+import { NativeScriptRouterModule } from "@nativescript/angular";
+import { SettingsComponent } from "./features/settings/settings.component";
+
+const routes: Routes = [
+  { path: "", redirectTo: "/home", pathMatch: "full" },
+  { path: "home", loadChildren: () => import("./features/home/home.module").then(m => m.HomeModule) },
+  { path: "profile", loadChildren: () => import("./features/profile/profile.module").then(m => m.ProfileModule) },
+  { path: "settings", component: SettingsComponent }
+];
+
+@NgModule({
+  imports: [NativeScriptRouterModule.forRoot(routes)],
+  exports: [NativeScriptRouterModule]
+})
+export class AppRoutingModule {}
+
+// ===============================
+// app/app.component.html
+// (side drawer con nuevas rutas)
+// ===============================
+/*
+<GridLayout rows="auto,*">
+  <RadSideDrawer>
+    <StackLayout tkDrawerContent>
+      <Label text="Menú"></Label>
+      <Button text="Home" [nsRouterLink]="['/home']"></Button>
+      <Button text="Perfil" [nsRouterLink]="['/profile']"></Button>
+      <Button text="Configuración" [nsRouterLink]="['/settings']"></Button>
+    </StackLayout>
+
+    <GridLayout tkMainContent>
+      <page-router-outlet></page-router-outlet>
+    </GridLayout>
+  </RadSideDrawer>
+</GridLayout>
+*/
+
+// ===============================
+// styles.css
+// ===============================
+/* Estilos generales */
+Label {
+  font-size: 18;
+}
+
+// ===============================
+// styles.android.css
+// ===============================
+/* Estilos específicos para Android */
+Label {
+  color: green;
+}
+
+// ===============================
+// styles.ios.css
+// ===============================
+/* Estilos específicos para iOS */
+Label {
+  color: blue;
+}
+
+// ===============================
+// Nota de ícono personalizado
+// ===============================
+// Colocar un archivo ic_custom.png en:
+// App_Resources/Android/src/main/res/drawable/
+// y App_Resources/iOS/Assets.xcassets/AppIcon.appiconset/
