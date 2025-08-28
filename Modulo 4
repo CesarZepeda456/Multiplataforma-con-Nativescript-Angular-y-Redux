@@ -1,0 +1,62 @@
+// app.component.ts
+import { Component, OnInit } from '@angular/core';
+import * as firebase from '@nativescript/firebase-messaging';
+import { Toasty } from '@nstudio/nativescript-toasty';
+import { Camera, ImageAsset } from '@nativescript/camera';
+import { ImageSource } from '@nativescript/core';
+import { SocialShare } from '@nativescript/social-share';
+import { registerElement } from '@nativescript/angular';
+import { MapView, Marker } from '@nativescript/google-maps';
+
+registerElement('MapView', () => MapView);
+
+@Component({
+  selector: 'ns-app',
+  template: `
+    <StackLayout>
+      <Button text="Tomar foto" (tap)="takePhoto()"></Button>
+      <Button text="Compartir texto" (tap)="shareText()"></Button>
+      <Button text="Compartir imagen" (tap)="sharePhoto()"></Button>
+      <MapView [latitude]="lat" [longitude]="lng" [zoom]="15" (mapReady)="onMapReady($event)"></MapView>
+    </StackLayout>
+  `
+})
+export class AppComponent implements OnInit {
+  token: string | null = null;
+  photo: ImageSource | null = null;
+  lat = 13.6929;
+  lng = -89.2182;
+
+  ngOnInit() {
+    // Firebase: obtener token y escuchar notificaciones
+    firebase().getToken().then(t => {
+      this.token = t;
+      console.log("Firebase Token:", t);
+    });
+    firebase().onMessageReceived(msg => {
+      new Toasty({ text: `Nuevo mensaje: ${msg.notification?.title}` }).show();
+    });
+  }
+
+  async takePhoto() {
+    const asset: ImageAsset = await Camera.takePicture({ width: 300, height: 300, keepAspectRatio: true });
+    this.photo = new ImageSource();
+    await this.photo.fromAsset(asset);
+  }
+
+  shareText() {
+    SocialShare.shareText("¡Hola desde la app!");
+  }
+
+  sharePhoto() {
+    if (this.photo) SocialShare.shareImage(this.photo);
+  }
+
+  onMapReady(event: any) {
+    const mapView: MapView = event.object;
+    const marker = new Marker();
+    marker.position = { lat: this.lat, lng: this.lng };
+    marker.title = "Ubicación ejemplo";
+    mapView.addMarker(marker);
+  }
+}
