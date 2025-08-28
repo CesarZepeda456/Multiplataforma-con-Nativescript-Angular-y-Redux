@@ -1,0 +1,171 @@
+// ===============================
+// services/item.service.ts
+// ===============================
+import { Injectable } from "@angular/core";
+
+export interface Item {
+  id: number;
+  name: string;
+  category: string;
+}
+
+@Injectable({
+  providedIn: "root"
+})
+export class ItemService {
+  private items: Item[] = [
+    { id: 1, name: "Item 1", category: "A" },
+    { id: 2, name: "Item 2", category: "B" }
+  ];
+
+  getItems(): Item[] {
+    return [...this.items];
+  }
+
+  addItem(item: Item) {
+    this.items.push(item);
+  }
+}
+
+// ===============================
+// features/search/search.component.ts
+// ===============================
+import { Component, OnInit } from "@angular/core";
+import { Item, ItemService } from "../../services/item.service";
+import { RouterExtensions } from "@nativescript/angular";
+import { isAndroid, Toasty } from "@nativescript/core";
+import { registerElement } from "@nativescript/angular";
+import { PullToRefresh } from "@nstudio/nativescript-pulltorefresh";
+
+registerElement("PullToRefresh", () => PullToRefresh);
+
+@Component({
+  selector: "ns-search",
+  template: `
+  <StackLayout>
+    <!-- Two-way binding con búsqueda -->
+    <TextField [(ngModel)]="searchTerm" hint="Buscar..." (textChange)="filterItems()"></TextField>
+
+    <!-- Pull to refresh -->
+    <PullToRefresh (refresh)="onRefresh($event)">
+      <ListView [items]="filteredItems">
+        <ng-template let-item="item">
+          <FlexboxLayout flexDirection="row" justifyContent="space-between">
+            <Label [text]="item.name"></Label>
+            <Button text="Categoría" (tap)="changeCategory(item)"></Button>
+          </FlexboxLayout>
+        </ng-template>
+      </ListView>
+    </PullToRefresh>
+  </StackLayout>
+  `,
+  styleUrls: ["./search.component.css"]
+})
+export class SearchComponent implements OnInit {
+  items: Item[] = [];
+  filteredItems: Item[] = [];
+  searchTerm: string = "";
+
+  constructor(private itemService: ItemService, private router: RouterExtensions) {}
+
+  ngOnInit(): void {
+    this.items = this.itemService.getItems();
+    this.filteredItems = [...this.items];
+  }
+
+  filterItems() {
+    this.filteredItems = this.items.filter(i => i.name.toLowerCase().includes(this.searchTerm.toLowerCase()));
+  }
+
+  onRefresh(event) {
+    // Simula agregar un nuevo elemento
+    const newItem: Item = { id: Math.floor(Math.random() * 1000), name: `Item ${Math.floor(Math.random() * 100)}`, category: "A" };
+    this.itemService.addItem(newItem);
+    this.items = this.itemService.getItems();
+    this.filterItems();
+    event.object.refreshing = false; // Detiene el pull to refresh
+    if (isAndroid) {
+      Toasty.makeText("Lista actualizada!").show();
+    }
+  }
+
+  changeCategory(item: Item) {
+    // Ejemplo: abrir diálogo tipo action para seleccionar categoría
+    const categories = ["A", "B", "C"];
+    action("Seleccionar categoría", categories).then((selected) => {
+      if (selected) {
+        item.category = selected;
+        Toasty.makeText(`Categoría cambiada a ${selected}`).show();
+      }
+    });
+  }
+
+  openDetail(item: Item) {
+    this.router.navigate(["/detail", item.id]);
+  }
+}
+
+// ===============================
+// features/detail/detail.component.ts
+// ===============================
+import { Component, OnInit } from "@angular/core";
+import { ActivatedRoute } from "@angular/router";
+import { Item, ItemService } from "../../services/item.service";
+
+@Component({
+  selector: "ns-detail",
+  template: `
+  <StackLayout>
+    <Label [text]="'Detalle de ' + item?.name"></Label>
+    <TextField [(ngModel)]="item.name" hint="Editar nombre"></TextField> <!-- two-way binding -->
+    <Label [text]="'Categoría: ' + item?.category"></Label>
+    <Button text="Animar ícono" (tap)="animateIcon()"></Button>
+    <Label #icon text="⭐"></Label>
+  </StackLayout>
+  `
+})
+export class DetailComponent implements OnInit {
+  item: Item | undefined;
+
+  constructor(private route: ActivatedRoute, private itemService: ItemService) {}
+
+  ngOnInit(): void {
+    const id = +this.route.snapshot.params["id"];
+    this.item = this.itemService.getItems().find(i => i.id === id);
+  }
+
+  animateIcon() {
+    const icon = (<any>this).icon;
+    icon.animate({ rotate: 360, duration: 500 });
+  }
+}
+
+// ===============================
+// validators/min-length.directive.ts
+// ===============================
+import { Directive } from "@angular/core";
+import { AbstractControl, NG_VALIDATORS, ValidationErrors, Validator } from "@angular/forms";
+
+@Directive({
+  selector: "[minLengthCustom]",
+  providers: [{ provide: NG_VALIDATORS, useExisting: MinLengthDirective, multi: true }]
+})
+export class MinLengthDirective implements Validator {
+  validate(control: AbstractControl): ValidationErrors | null {
+    return control.value && control.value.length >= 5 ? null : { minLengthCustom: true };
+  }
+}
+
+// ===============================
+// splash screen (Android)
+// ===============================
+// Archivo: App_Resources/Android/src/main/res/drawable-nodpi/splash_screen.xml
+/*
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/white" />
+    <item>
+        <bitmap android:gravity="center" android:src="@drawable/ic_custom_logo"/>
+    </item>
+</layer-list>
+*/
