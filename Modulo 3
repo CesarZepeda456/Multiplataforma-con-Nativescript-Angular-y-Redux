@@ -1,0 +1,193 @@
+// main.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_redux/flutter_redux.dart';
+import 'package:redux/redux.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+// ---------------------- MODELO ----------------------
+class Item {
+  final int id;
+  final String title;
+  bool favorito;
+  Item({required this.id, required this.title, this.favorito = false});
+  factory Item.fromJson(Map<String, dynamic> json) => Item(
+      id: json['id'], title: json['title'], favorito: json['favorito'] ?? false);
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'title': title, 'favorito': favorito};
+}
+
+// ---------------------- REDUX ----------------------
+class LeerAhoraAction {
+  final Item item;
+  LeerAhoraAction(this.item);
+}
+class AppState {
+  final List<Item> leidos;
+  AppState({this.leidos = const []});
+}
+AppState appReducer(AppState state, dynamic action) {
+  if (action is LeerAhoraAction) {
+    return AppState(leidos: List.from(state.leidos)..add(action.item));
+  }
+  return state;
+}
+final store = Store<AppState>(appReducer, initialState: AppState());
+
+// ---------------------- SERVICIO HTTP ----------------------
+class ApiService {
+  final String baseUrl;
+  ApiService({required this.baseUrl});
+  Future<List<Item>> buscarItems(String query) async {
+    final uri = Uri.parse('$baseUrl/items?search=$query');
+    final resp = await http.get(uri);
+    if (resp.statusCode == 200) {
+      final List data = json.decode(resp.body);
+      return data.map((j) => Item.fromJson(j)).toList();
+    } else {
+      throw Exception('Error API');
+    }
+  }
+}
+
+// ---------------------- APP ----------------------
+void main() => runApp(StoreProvider(store: store, child: MyApp()));
+
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) =>
+      MaterialApp(title: 'Proyecto App', home: HomeScreen());
+}
+
+// ---------------------- PANTALLA PRINCIPAL ----------------------
+class HomeScreen extends StatefulWidget {
+  @override
+  _HomeScreenState createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final TextEditingController _search = TextEditingController();
+  List<Item> _items = [];
+  ApiService api = ApiService(baseUrl: "https://tu-ngrok-url");
+  String username = "";
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUsername();
+  }
+
+  _loadUsername() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() => username = prefs.getString('username') ?? '');
+  }
+
+  _saveUsername(String name) async {
+    final prefs = await SharedPreferences.getInstance();
+    prefs.setString('username', name);
+    setState(() => username = name);
+  }
+
+  _buscar() async {
+    final results = await api.buscarItems(_search.text);
+    setState(() => _items = results);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text("Hola, $username"),
+        actions: [
+          IconButton(
+              icon: Icon(Icons.settings), onPressed: () => _editarUsuario()),
+          IconButton(
+              icon: Icon(Icons.favorite),
+              onPressed: () =>
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => FavoritosScreen())))
+        ],
+      ),
+      body: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: TextField(controller: _search)),
+              ElevatedButton(onPressed: _buscar, child: Text("Buscar"))
+            ],
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: _items.length,
+              itemBuilder: (c, i) {
+                final item = _items[i];
+                return ListTile(
+                  title: Text(item.title),
+                  trailing: IconButton(
+                    icon: Icon(Icons.favorite,
+                        color: item.favorito ? Colors.red : Colors.grey),
+                    onPressed: () {
+                      setState(() => item.favorito = !item.favorito);
+                    },
+                  ),
+                  onTap: () {
+                    store.dispatch(LeerAhoraAction(item));
+                  },
+                );
+              },
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+  _editarUsuario() {
+    showDialog(
+      context: context,
+      builder: (_) {
+        final TextEditingController ctrl = TextEditingController(text: username);
+        return AlertDialog(
+          title: Text("Editar Usuario"),
+          content: TextField(controller: ctrl),
+          actions: [
+            ElevatedButton(
+                onPressed: () {
+                  _saveUsername(ctrl.text);
+                  Navigator.pop(context);
+                },
+                child: Text("Guardar"))
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ---------------------- FAVORITOS ----------------------
+class FavoritosScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text("Favoritos")),
+      body: StoreConnector<AppState, List>(
+        converter: (store) => store.state.leidos,
+        builder: (_, leidos) => ListView.builder(
+          itemCount: leidos.length,
+          itemBuilder: (_, i) {
+            final item = leidos[i];
+            return ListTile(
+              title: Text(item.title),
+              trailing: IconButton(
+                icon: Icon(Icons.menu_book),
+                onPressed: () {
+                  // Acción de "Leer ahora" adicional si se quiere
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
